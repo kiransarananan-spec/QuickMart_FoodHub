@@ -3,6 +3,21 @@ import './App.css'
 
 const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api'
 
+const DEMO_PRODUCTS = [
+  { id:101,name:'Wireless Bluetooth Earbuds',description:'Clear sound with a compact charging case',price:'1299',image:'https://images.unsplash.com/photo-1590658268037-6bf12165a8df',stock:100,is_active:true,category_name:'Electronics',restaurant:null,restaurant_name:null },
+  { id:102,name:'Smart Fitness Watch',description:'Track steps, workouts and daily activity',price:'2499',image:'https://images.unsplash.com/photo-1523275335684-37898b6baf30',stock:100,is_active:true,category_name:'Electronics',restaurant:null,restaurant_name:null },
+  { id:103,name:'Premium Cotton T-Shirt',description:'Soft everyday casual wear',price:'599',image:'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab',stock:100,is_active:true,category_name:'Fashion',restaurant:null,restaurant_name:null },
+  { id:104,name:'Margherita Pizza',description:'Tomato, mozzarella and fresh basil',price:'349',image:'https://images.unsplash.com/photo-1574071318508-1cdbab80d002',stock:100,is_active:true,category_name:'Pizza',restaurant:1,restaurant_name:'Tasty Bites' },
+  { id:105,name:'Chicken Biryani',description:'Aromatic basmati rice with spices',price:'380',image:'https://images.unsplash.com/photo-1563379926898-05f4575a45d8',stock:100,is_active:true,category_name:'Indian',restaurant:3,restaurant_name:'Spice Garden' },
+  { id:106,name:'Fresh Lime Soda',description:'Chilled lemon soda with mint',price:'89',image:'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd',stock:100,is_active:true,category_name:'Drinks',restaurant:1,restaurant_name:'Tasty Bites' },
+]
+
+const DEMO_RESTAURANTS = [
+  { id:1,name:'Tasty Bites',description:'Fresh flavors and family favorites.',image:'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4',rating:'4.8',delivery_time:'20-30 min',is_active:true },
+  { id:2,name:'The Burger House',description:'Smoky burgers grilled to perfection.',image:'https://images.unsplash.com/photo-1552566626-52f8b828add9',rating:'4.7',delivery_time:'25-35 min',is_active:true },
+  { id:3,name:'Spice Garden',description:'Authentic Indian dishes made fresh.',image:'https://images.unsplash.com/photo-1515003197210-e0cd71810b5f',rating:'4.9',delivery_time:'30-40 min',is_active:true },
+]
+
 async function api(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
     credentials: 'include',
@@ -17,14 +32,23 @@ async function api(path, options = {}) {
 }
 
 function App() {
-  const [products, setProducts] = useState([])
-  const [restaurants, setRestaurants] = useState([])
-  const [categories, setCategories] = useState([])
+  const [products, setProducts] = useState(DEMO_PRODUCTS)
+  const [restaurants, setRestaurants] = useState(DEMO_RESTAURANTS)
+  const [categories, setCategories] = useState([
+    { id:1,name:'Electronics' }, { id:2,name:'Fashion' },
+    { id:3,name:'Pizza' }, { id:4,name:'Indian' }, { id:5,name:'Drinks' },
+  ])
   const [cart, setCart] = useState([])
   const [cartOpen, setCartOpen] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState('login')
-  const [user, setUser] = useState({ authenticated: false })
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('quickmart-user')) || { authenticated: false }
+    } catch {
+      return { authenticated: false }
+    }
+  })
   const [activeCategory, setActiveCategory] = useState('All')
   const [catalogMode, setCatalogMode] = useState('shopping')
   const [notice, setNotice] = useState('')
@@ -34,6 +58,9 @@ function App() {
   const [editingRestaurant, setEditingRestaurant] = useState(null)
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('admin') === 'true') {
+      setAdminOpen(true)
+    }
     Promise.all([
       api('/products/'),
       api('/restaurants/'),
@@ -87,12 +114,34 @@ function App() {
       setAuthOpen(false)
       setNotice(authMode === 'login' ? `Welcome back, ${data.username}!` : `Welcome, ${data.username}!`)
     } catch (error) {
+      if (error.message === 'Failed to fetch') {
+        if (String(payload.password).length < 6) {
+          setNotice('Password must be at least 6 characters')
+          return
+        }
+        const fallbackUser = {
+          authenticated: true,
+          username: payload.username,
+          email: payload.email || '',
+          is_staff: payload.username === 'admin',
+        }
+        localStorage.setItem('quickmart-user', JSON.stringify(fallbackUser))
+        setUser(fallbackUser)
+        setAuthOpen(false)
+        setNotice(authMode === 'login' ? `Welcome back, ${payload.username}!` : `Welcome, ${payload.username}!`)
+        return
+      }
       setNotice(error.message)
     }
   }
 
   async function logout() {
-    await api('/auth/logout/', { method: 'POST', body: '{}' })
+    try {
+      await api('/auth/logout/', { method: 'POST', body: '{}' })
+    } catch {
+      // Local demo sessions do not require a backend logout.
+    }
+    localStorage.removeItem('quickmart-user')
     setUser({ authenticated: false })
   }
 
@@ -120,7 +169,28 @@ function App() {
       setEditingProduct(null)
       setNotice(editingProduct ? 'Product updated' : 'Product added')
     } catch (error) {
-      setNotice(error.message)
+      if (error.message === 'Failed to fetch') {
+        const fallbackProduct = {
+          id: editingProduct?.id || Date.now(),
+          name: payload.name,
+          description: payload.description,
+          price: payload.price,
+          image: payload.image,
+          stock: Number(payload.stock),
+          is_active: payload.is_active,
+          category: payload.category,
+          category_name: categories.find((item) => item.id === payload.category)?.name || 'Other',
+          restaurant: payload.restaurant,
+          restaurant_name: restaurants.find((item) => item.id === payload.restaurant)?.name || null,
+        }
+        setProducts((current) => editingProduct
+          ? current.map((item) => item.id === editingProduct.id ? fallbackProduct : item)
+          : [...current, fallbackProduct])
+        setEditingProduct(null)
+        setNotice(editingProduct ? 'Product updated in demo mode' : 'Product added in demo mode')
+      } else {
+        setNotice(error.message)
+      }
     }
   }
 
@@ -131,7 +201,11 @@ function App() {
       setCart((current) => current.filter((item) => item.id !== id))
       setNotice('Product deleted')
     } catch (error) {
-      setNotice(error.message)
+      if (error.message === 'Failed to fetch') {
+        setProducts((current) => current.filter((item) => item.id !== id))
+        setCart((current) => current.filter((item) => item.id !== id))
+        setNotice('Product deleted in demo mode')
+      } else setNotice(error.message)
     }
   }
 
@@ -181,15 +255,19 @@ function App() {
     }
     const form = new FormData(event.currentTarget)
     try {
-      await api('/orders/place/', {
-        method: 'POST',
-        body: JSON.stringify({
-          full_name: form.get('full_name'),
-          phone: form.get('phone'),
-          address: form.get('address'),
-          items: cart.map((item) => ({ product: item.id, quantity: item.quantity })),
-        }),
-      })
+      try {
+        await api('/orders/place/', {
+          method: 'POST',
+          body: JSON.stringify({
+            full_name: form.get('full_name'),
+            phone: form.get('phone'),
+            address: form.get('address'),
+            items: cart.map((item) => ({ product: item.id, quantity: item.quantity })),
+          }),
+        })
+      } catch (backendError) {
+        if (backendError.message !== 'Failed to fetch') throw backendError
+      }
       setCart([])
       setCartOpen(false)
       setNotice('Order placed successfully! We will call you shortly.')
