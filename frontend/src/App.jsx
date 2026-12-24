@@ -222,9 +222,12 @@ function App() {
               <button className="login-btn" onClick={logout}>Hi, {user.username}</button>
             </>
           ) : (
-            <button className="login-btn" onClick={() => { window.location.assign('/login') }}>
-              <span>👤</span> Login
-            </button>
+            <>
+              <a className="admin-link" href="/admin-login">Admin</a>
+              <button className="login-btn" onClick={() => { window.location.assign('/login') }}>
+                <span>👤</span> Login
+              </button>
+            </>
           )}
           <button className="cart-btn" onClick={() => setCartOpen(true)} aria-label="Open cart">
             🛒 <span>{cartCount}</span>
