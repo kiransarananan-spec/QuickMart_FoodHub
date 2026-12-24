@@ -301,7 +301,7 @@ function App() {
             </>
           ) : (
             <>
-              <a className="admin-link" href="/admin-login">Admin</a>
+              <a className="admin-link" href="/login?type=admin">Admin</a>
               <button className="login-btn" onClick={() => { window.location.assign('/login') }}>
                 <span>👤</span> Login
               </button>

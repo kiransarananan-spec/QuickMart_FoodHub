@@ -18,7 +18,9 @@ async function submitAuth(path, payload) {
 }
 
 export default function LoginPage() {
-  const [mode, setMode] = useState('login')
+  const initialAdminMode = window.location.pathname === '/admin-login' ||
+    new URLSearchParams(window.location.search).get('type') === 'admin'
+  const [mode, setMode] = useState(initialAdminMode ? 'admin' : 'login')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -30,9 +32,12 @@ export default function LoginPage() {
     const payload = Object.fromEntries(form.entries())
     try {
       try {
-        await submitAuth(`/auth/${mode}/`, payload)
+        await submitAuth(`/auth/${mode === 'admin' ? 'login' : mode}/`, payload)
       } catch (backendError) {
         if (backendError.message === 'Failed to fetch' || backendError instanceof TypeError) {
+          if (mode === 'admin' && (payload.username !== 'admin' || payload.password !== 'admin123')) {
+            throw new Error('Use admin / admin123 for the admin account')
+          }
           if (String(payload.password).length < 6) {
             throw new Error('Password must be at least 6 characters')
           }
@@ -43,11 +48,11 @@ export default function LoginPage() {
       localStorage.setItem('quickmart-user', JSON.stringify({
         authenticated: true,
         username: payload.username,
-        is_staff: payload.username === 'admin',
+        is_staff: mode === 'admin' || payload.username === 'admin',
         email: payload.email || '',
       }))
-      setNotice(mode === 'login' ? 'Login successful' : 'Account created successfully')
-      window.setTimeout(() => window.location.assign('/'), 400)
+      setNotice(mode === 'admin' ? 'Admin login successful' : mode === 'login' ? 'Login successful' : 'Account created successfully')
+      window.setTimeout(() => window.location.assign(mode === 'admin' ? '/?admin=true' : '/'), 400)
     } catch (error) {
       setNotice(error.message)
     } finally {
@@ -73,10 +78,18 @@ export default function LoginPage() {
         <a className="login-home" href="/">← Back to home</a>
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="login-mobile-brand"><span className="login-brand-mark">Q</span></div>
-          <p className="login-kicker">{mode === 'login' ? 'CUSTOMER ACCESS' : 'CREATE YOUR ACCOUNT'}</p>
-          <h2>{mode === 'login' ? 'Welcome back' : 'Join QuickMart'}</h2>
+          <div className="login-type-tabs">
+            <button type="button" className={mode !== 'admin' ? 'active' : ''} onClick={() => { setMode('login'); setNotice('') }}>Customer</button>
+            <button type="button" className={mode === 'admin' ? 'active' : ''} onClick={() => { setMode('admin'); setNotice('') }}>Admin</button>
+          </div>
+          <p className="login-kicker">{mode === 'admin' ? 'ADMIN CONTROL' : mode === 'login' ? 'CUSTOMER ACCESS' : 'CREATE YOUR ACCOUNT'}</p>
+          <h2>{mode === 'admin' ? 'Admin Login' : mode === 'login' ? 'Welcome back' : 'Join QuickMart'}</h2>
           <p className="login-subtitle">
-            {mode === 'login' ? 'Sign in to manage orders and your cart.' : 'Create an account to start shopping and ordering.'}
+            {mode === 'admin'
+              ? 'Sign in to manage products, restaurants and menus.'
+              : mode === 'login'
+                ? 'Sign in to manage orders and your cart.'
+                : 'Create an account to start shopping and ordering.'}
           </p>
 
           <label>Username
@@ -93,14 +106,14 @@ export default function LoginPage() {
 
           {notice && <p className={notice.includes('successful') ? 'login-success' : 'login-error'}>{notice}</p>}
           <button className="login-submit" type="submit" disabled={loading}>
-            {loading ? 'Please wait...' : mode === 'login' ? 'Login to QuickMart' : 'Create Account'}
+            {loading ? 'Please wait...' : mode === 'admin' ? 'Open Admin Panel' : mode === 'login' ? 'Login to QuickMart' : 'Create Account'}
           </button>
-          <button type="button" className="login-switch" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setNotice('') }}>
-            {mode === 'login' ? 'New customer? Create an account' : 'Already have an account? Login'}
-          </button>
-          {mode === 'login' && (
-            <p className="admin-login-note">Admin: use the Django admin account created during setup.</p>
+          {mode !== 'admin' && (
+            <button type="button" className="login-switch" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setNotice('') }}>
+              {mode === 'login' ? 'New customer? Create an account' : 'Already have an account? Login'}
+            </button>
           )}
+          {mode === 'admin' && <p className="admin-login-note">Demo admin: admin / admin123</p>}
         </form>
       </section>
     </main>

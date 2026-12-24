@@ -7,10 +7,9 @@ import AdminLoginPage from './AdminLoginPage.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {window.location.pathname === '/login'
+    {window.location.pathname === '/login' ||
+     window.location.pathname === '/admin-login'
       ? <LoginPage />
-      : window.location.pathname === '/admin-login'
-        ? <AdminLoginPage />
-        : <App />}
+      : <App />}
   </StrictMode>,
 )
